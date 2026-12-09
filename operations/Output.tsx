@@ -4,10 +4,12 @@ export default function Output({
   module,
   customerId,
   recordId,
+  compact = false,
 }: {
   module: string;
   customerId?: number;
   recordId?: number;
+  compact?: boolean;
 }) {
   const { ui: U, t, request, can } = useOps();
   const [from, setFrom] = useState("");
@@ -100,6 +102,18 @@ export default function Output({
       setBusy(false);
     }
   };
+  if (compact) {
+    return (
+      <>
+        {can(module + ".export") && (
+          <U.Button secondary disabled={busy} onClick={() => void run("export")}>
+            {t("customers.exportCsv")}
+          </U.Button>
+        )}
+        {error && <U.Alert error>{error}</U.Alert>}
+      </>
+    );
+  }
   return (
     <U.Panel title={t("ops.output")}>
       <U.Stack>

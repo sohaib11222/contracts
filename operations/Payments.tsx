@@ -21,7 +21,7 @@ function money(row: Balance, amount: number) {
   }).format(amount / 10 ** row.price_decimals);
 }
 
-export default function Payments({ customerId }: { customerId?: number }) {
+export default function Payments({ customerId, compact = false }: { customerId?: number; compact?: boolean }) {
   const { ui: U, t, can, params } = useOps();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -51,7 +51,7 @@ export default function Payments({ customerId }: { customerId?: number }) {
       }
     >
       <U.Stack>
-        <Output module="payments" customerId={customerId} />
+        <Output module="payments" customerId={customerId} compact={compact} />
         <U.Alert>{t("ops.paymentHelp")}</U.Alert>
         <U.Field
           key="search"
