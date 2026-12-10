@@ -21,6 +21,8 @@ export interface StockBalance {
   available: number;
   version: number;
   product?: Product;
+  location_id?: number;
+  location?: { id: number; name: string; code: string };
 }
 export interface Product {
   parent_product_id?: number | null;
@@ -29,19 +31,30 @@ export interface Product {
   id: number;
   name: string;
   sku: string;
+  barcode?: string | null;
   brand: string;
+  product_line?: string | null;
   model: string;
   color: string;
+  material?: string | null;
+  optical_attributes?: Record<string, string> | null;
+  warranty_months?: number | null;
+  tags?: string[] | null;
+  supplier_id?: number | null;
+  supplier?: { id: number; name: string; code: string } | null;
   description: string | null;
   category_id: number;
   category: Category;
   price_minor: number;
+  cost_minor?: number;
+  average_cost_minor?: number;
   currency: string;
   price_decimals: number;
   status: "draft" | "active" | "archived";
   low_stock_threshold: number;
   version: number;
   balance: StockBalance;
+  balances?: StockBalance[];
   primary_image_id: number | null;
   images?: ProductImage[];
 }
