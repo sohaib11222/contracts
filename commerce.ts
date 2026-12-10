@@ -102,7 +102,10 @@ export function money(p: {
 
 export interface OrderItem {
   id: number;
-  product_id: number;
+  product_id: number | null;
+  line_type: "product" | "service";
+  slot: "frame" | "lens_od" | "lens_os" | "laboratory" | "additional";
+  service_code: string | null;
   name: string;
   sku: string;
   brand: string;
@@ -134,6 +137,10 @@ export interface Order {
   channel: "in_store";
   currency: string;
   price_decimals: number;
+  intended_uses: ("distance" | "near" | "intermediate" | "progressive" | "occupational" | "sunwear" | "contact_lenses" | "repair" | "other")[] | null;
+  subtotal_minor: number;
+  discount_percent: string;
+  discount_minor: number;
   total_minor: number;
   notes: string | null;
   version: number;
@@ -149,6 +156,7 @@ export interface Order {
   };
   items: OrderItem[];
   sales: SaleEntry[];
+  laboratory_job?: Pick<LaboratoryJob, "id" | "number" | "status"> & { laboratory?: { id: number; code: string; name: string } | null } | null;
 }
 export interface OrderEvent {
   id: number;
@@ -167,6 +175,39 @@ export interface SalesSummary {
   sales_minor: number;
   reversals_minor: number;
   net_minor: number;
+}
+export type LaboratoryStatus = "ordered" | "in_progress" | "quality_control" | "ready" | "delivered" | "cancelled";
+export interface LaboratoryJob {
+  id: number;
+  number: string;
+  order_id: number;
+  customer_id: number;
+  prescription_id: number | null;
+  laboratory_supplier_id: number | null;
+  purchase_order_id: number | null;
+  status: LaboratoryStatus;
+  expected_on: string | null;
+  started_at: string | null;
+  quality_checked_at: string | null;
+  ready_at: string | null;
+  delivered_at: string | null;
+  notes: string | null;
+  version: number;
+  order_snapshot: { order_number: string; intended_uses: string[]; items: Array<{ slot: string; line_type: string; name: string; sku: string; brand: string; model: string; color: string; quantity: number; service_code: string | null }> };
+  customer?: { id: number; first_name: string; last_name: string; email?: string | null; phone?: string | null; status?: string };
+  order?: { id: number; number: string; status: Order["status"]; currency?: string; price_decimals?: number; total_minor?: number };
+  laboratory?: { id: number; code: string; name: string; email?: string | null; phone?: string | null } | null;
+  purchase_order?: { id: number; number: string; status: string; supplier_id: number; expected_on: string | null } | null;
+}
+export interface LaboratoryJobEvent {
+  id: number;
+  action: string;
+  from_status: LaboratoryStatus | null;
+  to_status: LaboratoryStatus;
+  version: number;
+  reason: string | null;
+  created_at: string;
+  actor: { id: number; name: string } | null;
 }
 export function amount(minor: number, currency: string, digits: number) {
   return currency + " " + decimal(minor, digits);
