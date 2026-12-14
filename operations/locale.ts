@@ -333,6 +333,8 @@ export default {
     "ops.output": "Print and export",
     "ops.outputHelp":
       "Output includes permitted shop records, with an optional date/customer filter. Limit: 5,000 records. Monetary amounts ending in _minor are integer minor units. Stock dates refer to the last stock update; payment dates refer to deadlines. Other dates refer to record creation or examination/appointment dates.",
+    "ops.outputDateRequired": "Choose a date or date range before exporting.",
+    "ops.outputDateInvalid": "The end date cannot be before the start date.",
     "ops.export": "Export CSV",
     "ops.allowPopup": "Allow a print window for this website.",
     "ops.customers": "Customers",
@@ -690,6 +692,8 @@ export default {
     "ops.output": "Stampa ed esportazione",
     "ops.outputHelp":
       "Include le schede autorizzate del negozio con filtro facoltativo per data/cliente. Limite: 5.000 record. Gli importi _minor sono unità minime intere. Le date di scorta indicano l’ultimo aggiornamento; quelle dei pagamenti le scadenze. Le altre date indicano creazione o esame/appuntamento.",
+    "ops.outputDateRequired": "Scegli una data o un intervallo prima di esportare.",
+    "ops.outputDateInvalid": "La data finale non può essere precedente alla data iniziale.",
     "ops.export": "Esporta CSV",
     "ops.allowPopup": "Consenti la finestra di stampa per questo sito.",
     "ops.customers": "Clienti",
