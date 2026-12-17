@@ -6,7 +6,7 @@ export type OpticalKind =
   | "glasses";
 export interface OpticalField {
   label: string;
-  type: "number" | "text" | "textarea" | "date" | "select";
+  type: "number" | "text" | "textarea" | "date" | "select" | "boolean";
   min?: number;
   max?: number;
   unit?: string;
@@ -27,7 +27,7 @@ export interface OpticalRecord {
   status: "draft" | "finalized";
   recorded_on: string;
   practitioner: string;
-  data: Record<string, string | number | null>;
+  data: Record<string, string | number | boolean | null>;
   source_record_id: number | null;
   prescription_id: number | null;
   version: number;
