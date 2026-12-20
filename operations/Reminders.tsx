@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import {
   useOps,
   useLoad,
@@ -15,10 +15,33 @@ import {
 } from "./shared";
 import type { Followup, Page, Reminder, Template } from "./types";
 
-export default function Reminders({ customerId, customerWhatsAppHref }: {
+type RuleState<T> = { data?: T; busy: boolean; error: string };
+
+export type ReminderCommands = { edit?: () => void; complete?: () => void; cancel?: () => void };
+export type ReminderHistoryProps = {
+  filters: ReactNode;
+  state: RuleState<Page<Reminder>>;
+  refresh: () => void;
+  page: number;
+  setPage: (page: number) => void;
+  create?: () => void;
+  commands: (row: Reminder) => ReminderCommands;
+  contact: (row: Reminder) => ReactNode;
+};
+export type FollowupHistoryProps = {
+  state: RuleState<{ data: Followup[] }>;
+  refresh: () => void;
+  create?: () => void;
+  edit?: (row: Followup) => void;
+  categories: readonly { id: number; name: string }[];
+  templates: readonly Template[];
+};
+
+export default function Reminders({ customerId, customerWhatsAppHref, HistoryLayout }: {
   customerId?: number;
   /** Explicit null disables WhatsApp instead of using the reminder phone. */
   customerWhatsAppHref?: string | null;
+  HistoryLayout?: ComponentType<ReminderHistoryProps>;
 }) {
   const { ui: U, request, can, t, params } = useOps();
   const [page, setPage] = useState(1);
@@ -39,20 +62,8 @@ export default function Reminders({ customerId, customerWhatsAppHref }: {
     id: params.get("id") ?? "",
   });
   const q = useLoad<Page<Reminder>>("/reminders?" + query, 30000);
-  return (
-    <U.Panel
-      title={t("ops.reminders")}
-      actions={
-        can("reminders.write") && (
-          <U.Button onClick={() => setEdit(null)}>
-            {t("ops.addReminder")}
-          </U.Button>
-        )
-      }
-    >
-      <U.Stack>
-        <U.Alert>{t("ops.reminderHelp")}</U.Alert>
-        <U.Stack inline>
+  const canWrite = can("reminders.write");
+  const filters = <U.Stack inline>
           <Choice
             label={t("ops.type")}
             value={kind}
@@ -89,7 +100,80 @@ export default function Reminders({ customerId, customerWhatsAppHref }: {
               ...options(["overdue", "today", "next7", "next30"], t),
             ]}
           />
-        </U.Stack>
+        </U.Stack>;
+  const contact = (row: Reminder) => row.customer ? (
+              <CustomerActions
+                id={row.customer.id}
+                phone={row.customer.phone}
+                whatsappHref={customerWhatsAppHref === undefined ? undefined : row.customer.id === customerId ? customerWhatsAppHref : null}
+                reminderId={row.status === "open" ? row.id : undefined}
+              />
+            ) : (
+              "—"
+            );
+  const dialogs = <>{edit !== undefined && (
+          <ReminderEditor
+            desktop={!!HistoryLayout}
+            row={edit}
+            customer={cid}
+            onClose={() => setEdit(undefined)}
+            onSaved={q.reload}
+          />
+        )}
+        {closing && (
+          <Edit
+            title={t("ops." + closing.status)}
+            values={{}}
+            fields={[
+              {
+                key: "reason",
+                label: t("ops.reason"),
+                type: "textarea",
+                required: true,
+              },
+            ]}
+            onClose={() => setClosing(undefined)}
+            submit={async (v) => {
+              await request(
+                "/reminders/" + closing.row.id + "/status",
+                json("PATCH", {
+                  version: closing.row.version,
+                  status: closing.status,
+                  reason: v.reason,
+                }),
+              );
+              await q.reload();
+            }}
+          >
+            {HistoryLayout && <span hidden data-reminder-editor="outcome" />}
+          </Edit>
+        )}</>;
+  if (HistoryLayout) {
+    const commands = (row: Reminder): ReminderCommands => row.status === "open" && canWrite ? {
+      edit: !row.rule_id ? () => setEdit(row) : undefined,
+      complete: () => setClosing({ row, status: "completed" }),
+      cancel: () => setClosing({ row, status: "cancelled" }),
+    } : {};
+    return <>
+      <HistoryLayout filters={filters} state={q} refresh={() => void q.reload()} page={page} setPage={setPage}
+        create={canWrite ? () => setEdit(null) : undefined} commands={commands} contact={contact} />
+      {dialogs}
+    </>;
+  }
+  return (
+    <U.Panel
+      title={t("ops.reminders")}
+      actions={
+        can("reminders.write") && (
+          <U.Button onClick={() => setEdit(null)}>
+            {t("ops.addReminder")}
+          </U.Button>
+        )
+      }
+    >
+      <U.Stack>
+        <U.Alert>{t("ops.reminderHelp")}</U.Alert>
+        {filters}
         <State {...q} />
         <U.Table
           headers={[
@@ -102,16 +186,7 @@ export default function Reminders({ customerId, customerWhatsAppHref }: {
           rows={(q.data?.data ?? []).map((row) => [
             row.due_on,
             t("ops." + row.kind),
-            row.customer ? (
-              <CustomerActions
-                id={row.customer.id}
-                phone={row.customer.phone}
-                whatsappHref={customerWhatsAppHref === undefined ? undefined : row.customer.id === customerId ? customerWhatsAppHref : null}
-                reminderId={row.status === "open" ? row.id : undefined}
-              />
-            ) : (
-              "—"
-            ),
+            contact(row),
             <>
               <strong>{row.title}</strong>
               <p>{row.notes}</p>
@@ -155,40 +230,7 @@ export default function Reminders({ customerId, customerWhatsAppHref }: {
           ])}
         />
         <Pager page={page} last={q.data?.last_page} setPage={setPage} />
-        {edit !== undefined && (
-          <ReminderEditor
-            row={edit}
-            customer={cid}
-            onClose={() => setEdit(undefined)}
-            onSaved={q.reload}
-          />
-        )}
-        {closing && (
-          <Edit
-            title={t("ops." + closing.status)}
-            values={{}}
-            fields={[
-              {
-                key: "reason",
-                label: t("ops.reason"),
-                type: "textarea",
-                required: true,
-              },
-            ]}
-            onClose={() => setClosing(undefined)}
-            submit={async (v) => {
-              await request(
-                "/reminders/" + closing.row.id + "/status",
-                json("PATCH", {
-                  version: closing.row.version,
-                  status: closing.status,
-                  reason: v.reason,
-                }),
-              );
-              await q.reload();
-            }}
-          />
-        )}
+        {dialogs}
       </U.Stack>
     </U.Panel>
   );
@@ -199,8 +241,10 @@ function ReminderEditor({
   customer,
   onClose,
   onSaved,
+  desktop,
 }: {
   row: Reminder | null;
+  desktop?: boolean;
   customer: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -290,6 +334,7 @@ function ReminderEditor({
         await onSaved();
       }}
     >
+      {desktop && <span hidden data-reminder-editor="reminder" />}
       {!row && (
         <>
           <CustomerChoice
@@ -404,7 +449,7 @@ function ReminderEditor({
   );
 }
 
-export function Followups() {
+export function Followups({ HistoryLayout }: { HistoryLayout?: ComponentType<FollowupHistoryProps> } = {}) {
   const { ui: U, t, request, can, timezone } = useOps();
   const [edit, setEdit] = useState<Followup | null | undefined>();
   const [trigger, setTrigger] = useState("delivery");
@@ -421,39 +466,7 @@ export function Followups() {
     setEdit(row);
     setTrigger(row?.trigger ?? "delivery");
   };
-  return (
-    <U.Panel
-      title={t("ops.followups")}
-      actions={
-        can("followups.write") && (
-          <U.Button onClick={() => open(null)}>{t("ops.addRule")}</U.Button>
-        )
-      }
-    >
-      <U.Stack>
-        <U.Alert>{t("ops.followupHelp")}</U.Alert>
-        <State {...q} />
-        <U.Table
-          headers={[
-            t("ops.name"),
-            t("ops.trigger"),
-            t("ops.delay"),
-            t("ops.status"),
-            t("ops.actions"),
-          ]}
-          rows={(q.data?.data ?? []).map((r) => [
-            r.name,
-            t("ops." + r.trigger),
-            `${r.offset} ${t("ops." + r.unit)}`,
-            t(r.active ? "ops.active" : "ops.disabled"),
-            can("followups.write") && (
-              <U.Button secondary onClick={() => open(r)}>
-                {t("ops.edit")}
-              </U.Button>
-            ),
-          ])}
-        />
-        {edit !== undefined && (
+  const dialog = <>{edit !== undefined && (
           <Edit
             title={t("ops.followups")}
             values={initial(
@@ -564,6 +577,7 @@ export function Followups() {
               await q.reload();
             }}
           >
+            {HistoryLayout && <span hidden data-reminder-editor="followup" />}
             {!edit && (
               <Choice
                 label={t("ops.trigger")}
@@ -577,7 +591,48 @@ export function Followups() {
             )}
             <p>{t("ops.followupExamples")}</p>
           </Edit>
-        )}
+        )}</>;
+  if (HistoryLayout) {
+    const writable = can("followups.write");
+    return <>
+      <HistoryLayout state={q} refresh={() => void q.reload()} create={writable ? () => open(null) : undefined}
+        edit={writable ? open : undefined} categories={categories.data?.data ?? []} templates={templates.data?.data ?? []} />
+      {dialog}
+    </>;
+  }
+  return (
+    <U.Panel
+      title={t("ops.followups")}
+      actions={
+        can("followups.write") && (
+          <U.Button onClick={() => open(null)}>{t("ops.addRule")}</U.Button>
+        )
+      }
+    >
+      <U.Stack>
+        <U.Alert>{t("ops.followupHelp")}</U.Alert>
+        <State {...q} />
+        <U.Table
+          headers={[
+            t("ops.name"),
+            t("ops.trigger"),
+            t("ops.delay"),
+            t("ops.status"),
+            t("ops.actions"),
+          ]}
+          rows={(q.data?.data ?? []).map((r) => [
+            r.name,
+            t("ops." + r.trigger),
+            `${r.offset} ${t("ops." + r.unit)}`,
+            t(r.active ? "ops.active" : "ops.disabled"),
+            can("followups.write") && (
+              <U.Button secondary onClick={() => open(r)}>
+                {t("ops.edit")}
+              </U.Button>
+            ),
+          ])}
+        />
+        {dialog}
       </U.Stack>
     </U.Panel>
   );

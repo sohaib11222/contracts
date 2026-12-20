@@ -1,5 +1,5 @@
 import Output from "./Output";
-import { useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import type { Employee, Page } from "./types";
 import {
   useOps,
@@ -12,7 +12,44 @@ import {
   Choice,
   options,
 } from "./shared";
-export default function Employees() {
+export type WorkforceState<T> = {
+  data?: Page<T>;
+  error: string;
+  busy: boolean;
+  reload: () => Promise<void>;
+};
+
+export type EmployeeHistoryProps = {
+  state: WorkforceState<Employee>;
+  page: number;
+  setPage: (page: number) => void;
+  filter: ReactNode;
+  notices: ReactNode;
+  invite?: () => void;
+  edit?: (employee: Employee) => void;
+  renew?: (employee: Employee) => void;
+  canEdit: (employee: Employee) => boolean;
+};
+
+export type AuditRow = {
+  id: number;
+  action: string;
+  actor?: { name: string };
+  actor_id?: number;
+  subject_type?: string;
+  subject_id?: number;
+  created_at: string;
+};
+
+export type ActivityHistoryProps = {
+  state: WorkforceState<AuditRow>;
+  page: number;
+  setPage: (page: number) => void;
+  filters: ReactNode;
+  output: ReactNode;
+};
+
+export default function Employees({ HistoryLayout }: { HistoryLayout?: ComponentType<EmployeeHistoryProps> } = {}) {
   const { ui: U, t, can, request, actorId, invitationUrl } = useOps();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -35,19 +72,8 @@ export default function Employees() {
   };
   const defaults =
     catalog.data?.roles.find((r) => r.name === role)?.permissions ?? [];
-  return (
-    <U.Panel
-      title={t("ops.employees")}
-      actions={
-        can("employees.manage") && (
-          <U.Button onClick={() => open(null)}>
-            {t("ops.inviteEmployee")}
-          </U.Button>
-        )
-      }
-    >
-      <U.Stack>
-        <U.Alert>{t("ops.employeeHelp")}</U.Alert>
+  const canEdit = (employee: Employee) => can("employees.manage") && employee.role !== "owner" && employee.user_id !== actorId;
+  const filter = (
         <U.Field
           key="search"
           label={t("ops.search")}
@@ -57,9 +83,9 @@ export default function Employees() {
             setPage(1);
           }}
         />
-        <State {...rows} />
-        <State {...catalog} />
-        {invite && (
+  );
+  const invitePanel = (
+invite && (
           <U.Panel title={t("ops.invitation")}>
             <p>{t("ops.invitationHelp")}</p>
             <U.Field
@@ -72,37 +98,8 @@ export default function Employees() {
               {t("ops.close")}
             </U.Button>
           </U.Panel>
-        )}
-        <U.Table
-          headers={[
-            t("ops.name"),
-            t("ops.email"),
-            t("ops.role"),
-            t("ops.status"),
-            t("ops.actions"),
-          ]}
-          rows={(rows.data?.data ?? []).map((e) => [
-            e.name,
-            e.email,
-            t("ops." + e.role),
-            t("ops." + e.status),
-            can("employees.manage") &&
-              e.role !== "owner" &&
-              e.user_id !== actorId && (
-                <U.Stack inline>
-                  <U.Button secondary onClick={() => open(e)}>
-                    {t("ops.edit")}
-                  </U.Button>
-                  {e.status === "invited" && (
-                    <U.Button secondary onClick={() => setRenewing(e)}>
-                      {t("ops.renewInvitation")}
-                    </U.Button>
-                  )}
-                </U.Stack>
-              ),
-          ])}
-        />
-        <Pager page={page} last={rows.data?.last_page} setPage={setPage} />
+        )  );
+  const dialogs = <>
         {editing !== undefined && (
           <Edit
             title={t(editing ? "ops.editEmployee" : "ops.inviteEmployee")}
@@ -158,6 +155,43 @@ export default function Employees() {
               }))}
             />
             <p>{t("ops.permissionHelp")}</p>
+            {HistoryLayout ? (
+              <div className="crm-workforce-permissions">
+                <h3>{t("home.workforce.permissions")}</h3>
+                <div tabIndex={0} aria-label={t("ops.permissionHelp")}>
+                  <table>
+                    <thead><tr><th scope="col">{t("home.workforce.permissions")}</th><th scope="col">{t("ops.roleDefault")}</th><th scope="col">{t("home.workforce.override")}</th></tr></thead>
+                    <tbody>{(catalog.data?.permissions ?? []).map((p) => <tr key={p}>
+                      <th scope="row">{p}</th><td>{t(defaults.includes(p) ? "ops.allowed" : "ops.denied")}</td>
+                      <td><Choice
+                
+                label={p}
+                value={p in overrides ? String(overrides[p]) : "default"}
+                onChange={(v) =>
+                  setOverrides((old) => {
+                    const next = { ...old };
+                    if (v === "default") delete next[p];
+                    else next[p] = v === "true";
+                    return next;
+                  })
+                }
+                choices={[
+                  {
+                    value: "default",
+                    label:
+                      t("ops.roleDefault") +
+                      ": " +
+                      t(defaults.includes(p) ? "ops.allowed" : "ops.denied"),
+                  },
+                  { value: "true", label: t("ops.allowed") },
+                  { value: "false", label: t("ops.denied") },
+                ]}
+              /></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+              </div>
+            ) : <>
             {(catalog.data?.permissions ?? []).map((p) => (
               <Choice
                 key={p}
@@ -184,6 +218,7 @@ export default function Employees() {
                 ]}
               />
             ))}
+            </>}
           </Edit>
         )}
         {renewing && (
@@ -207,11 +242,60 @@ export default function Employees() {
             <p>{t("ops.renewHelp")}</p>
           </Edit>
         )}
+  </>;
+  if (HistoryLayout) return <>
+    <HistoryLayout state={rows} page={page} setPage={setPage} filter={filter} canEdit={canEdit}
+      notices={<><State {...catalog} />{invitePanel}</>}
+      invite={can("employees.manage") ? () => open(null) : undefined}
+      edit={(employee) => { if (canEdit(employee)) open(employee); }}
+      renew={(employee) => { if (canEdit(employee) && employee.status === "invited") setRenewing(employee); }} />
+    {dialogs}
+  </>;
+  return (
+    <U.Panel
+      title={t("ops.employees")}
+      actions={
+        can("employees.manage") && (
+          <U.Button onClick={() => open(null)}>
+            {t("ops.inviteEmployee")}
+          </U.Button>
+        )
+      }
+    >
+      <U.Stack>
+        <U.Alert>{t("ops.employeeHelp")}</U.Alert>
+        {filter}
+        <State {...rows} />
+        <State {...catalog} />
+        {invitePanel}
+        <U.Table
+          headers={[
+            t("ops.name"),
+            t("ops.email"),
+            t("ops.role"),
+            t("ops.status"),
+            t("ops.actions"),
+          ]}
+          rows={(rows.data?.data ?? []).map((e) => [
+            e.name,
+            e.email,
+            t("ops." + e.role),
+            t("ops." + e.status),
+            canEdit(e) && (
+              <U.Stack inline>
+                <U.Button secondary onClick={() => open(e)}>{t("ops.edit")}</U.Button>
+                {e.status === "invited" && <U.Button secondary onClick={() => setRenewing(e)}>{t("ops.renewInvitation")}</U.Button>}
+              </U.Stack>
+            ),
+          ])}
+        />
+        <Pager page={page} last={rows.data?.last_page} setPage={setPage} />
+        {dialogs}
       </U.Stack>
     </U.Panel>
   );
 }
-export function ActivityLog() {
+export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<ActivityHistoryProps> } = {}) {
   const { ui: U, t } = useOps();
   const [page, setPage] = useState(1);
   const [action, setAction] = useState("");
@@ -225,21 +309,8 @@ export function ActivityLog() {
     from,
     to,
   });
-  const q = useLoad<
-    Page<{
-      id: number;
-      action: string;
-      actor?: { name: string };
-      actor_id?: number;
-      subject_type?: string;
-      subject_id?: number;
-      created_at: string;
-    }>
-  >("/activity?" + query);
-  return (
-    <U.Panel title={t("ops.audit")}>
-      <U.Stack>
-        <Output module="audit" />
+  const q = useLoad<Page<AuditRow>>("/activity?" + query);
+  const filters = (
         <U.Stack inline>
           {[
             ["action", action, setAction],
@@ -259,6 +330,13 @@ export function ActivityLog() {
             />
           ))}
         </U.Stack>
+  );
+  if (HistoryLayout) return <HistoryLayout state={q} page={page} setPage={setPage} filters={filters} output={<Output module="audit" />} />;
+  return (
+    <U.Panel title={t("ops.audit")}>
+      <U.Stack>
+        <Output module="audit" />
+        {filters}
         <State {...q} />
         <U.Table
           headers={[

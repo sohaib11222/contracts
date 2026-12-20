@@ -1,10 +1,24 @@
-import { useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import MessageWizard from "./MessageWizard";
 import { useOps, useLoad, State, Pager, Edit, Choice, CustomerChoice, options, initial, json } from "./shared";
 import type { Message, Page, Template } from "./types";
 
+export type CommunicationHistoryProps = {
+  filters: ReactNode;
+  notices?: ReactNode;
+  state: { data?: Page<Message>; busy: boolean; error: string };
+  statusLabel: (message: Message) => string;
+  refresh: () => void;
+  page: number;
+  setPage: (page: number) => void;
+  open: (message: Message) => void;
+  compose?: () => void;
+  templates: () => void;
+  actionsFor: (message: Message, includeDetails?: boolean) => ReactNode;
+};
+
 /** Email history, reusable email templates, and the guided email composer. */
-export default function Communications({ customerId }: { customerId?: number }) {
+export default function Communications({ customerId, HistoryLayout }: { customerId?: number; HistoryLayout?: ComponentType<CommunicationHistoryProps> }) {
   const { ui: U, t, can, params, request, initialRecipientIds, initialRecipientCount } = useOps();
   const [customer, setCustomer] = useState(customerId ? String(customerId) : params.get("customer") ?? "");
   const [page, setPage] = useState(1);
@@ -23,6 +37,50 @@ export default function Communications({ customerId }: { customerId?: number }) 
   );
   const templates = useLoad<{ data: Template[] }>("/communications/templates");
   const [tab, setTab] = useState<"history" | "templates">("history");
+
+  const dialogs = <>
+        {composing && can("communications.send") && <MessageWizard ids={bulkIds.length ? bulkIds : initialRecipientIds.length ? initialRecipientIds : customer ? [Number(customer)] : []} recipientCount={bulkIds.length ? bulkIds.length : initialRecipientIds.length ? initialRecipientCount || initialRecipientIds.length : customer ? 1 : 0} templates={(templates.data?.data ?? []).filter((row) => row.channel === "email")} onClose={() => setComposing(false)} onSaved={q.reload} />}
+        {template !== undefined && <TemplateEditor row={template} onClose={() => setTemplate(undefined)} onSaved={templates.reload} />}
+        {detail && <MessageDetails id={detail.id} onClose={() => setDetail(undefined)} />}
+        {action && <Edit title={t("ops." + action.action)} values={{}} fields={[{ key: "reason", label: t("ops.reason"), type: "textarea", required: true }]} onClose={() => setAction(undefined)} submit={async (values) => {
+          await request("/communications/messages/" + action.row.id + "/" + action.action, json("POST", { reason: values.reason, version: action.row.version }));
+          await q.reload();
+        }}>{action.action === "resolve" && <p>{t("ops.resolveHelp")}</p>}</Edit>}
+  </>;
+  const actionsFor = (message: Message, includeDetails = true) => (
+                <U.Stack inline>
+                  {includeDetails && <U.Button secondary onClick={() => setDetail(message)}>{t("ops.details")}</U.Button>}
+                  {can("communications.send") && ["scheduled", "blocked", "retry_wait"].includes(message.status) && <U.Button secondary onClick={() => setAction({ row: message, action: "cancel" })}>{t("ops.cancel")}</U.Button>}
+                  {can("communications.send") && (["blocked", "retry_wait"].includes(message.status) || (message.status === "failed" && !message.provider_id)) && <U.Button secondary onClick={() => setAction({ row: message, action: "retry" })}>{t("ops.retry")}</U.Button>}
+                  {can("communications.manage") && message.status === "uncertain" && <U.Button secondary onClick={() => setAction({ row: message, action: "resolve" })}>{t("ops.resolve")}</U.Button>}
+                </U.Stack>
+  );
+  if (HistoryLayout && tab === "history") {
+    const setFilter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); };
+    const date = dateFrom === dateTo ? dateFrom : "";
+    return <><HistoryLayout filters={<>
+      {!customerId && <div className="crm-communications-customer"><CustomerChoice value={customer} onChange={setFilter(setCustomer)} /></div>}
+      <div className="crm-communications-channel"><span>{t("ops.channel")}</span><strong>{t("ops.email")}</strong></div>
+      <Choice label={t("ops.status")} value={status} onChange={setFilter(setStatus)}
+        choices={[{ value: "", label: t("ops.all") }, ...options(["scheduled", "blocked", "accepted", "sending", "sent", "delivered", "failed", "retry_wait", "uncertain", "reviewed", "cancelled"], t)]} />
+      <U.Field label={t("ops.date")} type="date" value={date} onChange={(value) => {
+        setDateFrom(value); setDateTo(value); setPage(1);
+      }} />
+      <div className="crm-communications-extra">
+        <Choice label={t("ops.type")} value={purpose} onChange={setFilter(setPurpose)}
+          choices={[{ value: "", label: t("ops.all") }, ...options(["service", "marketing"], t)]} />
+        <U.Field label={t("ops.from")} type="date" value={dateFrom} onChange={(value) => {
+          setDateFrom(value); if (value && dateTo && value > dateTo) setDateTo(value); setPage(1);
+        }} />
+        <U.Field label={t("ops.to")} type="date" value={dateTo} onChange={(value) => {
+          setDateTo(value); if (value && dateFrom && value < dateFrom) setDateFrom(value); setPage(1);
+        }} />
+      </div>
+    </>} notices={undefined} state={q} statusLabel={(message) => t("ops." + (message.status === "scheduled" && new Date(message.scheduled_at).getTime() <= Date.now() ? "queued" : message.status))}
+      refresh={() => void q.reload()} page={page} setPage={setPage} open={setDetail}
+      compose={can("communications.send") ? () => setComposing(true) : undefined}
+      templates={() => setTab("templates")} actionsFor={actionsFor} />{dialogs}</>;
+  }
 
   return (
     <U.Panel title={t("ops.communications")} actions={can("communications.send") && <U.Button onClick={() => setComposing(true)}>{t("ops.compose")}</U.Button>}>
@@ -49,12 +107,7 @@ export default function Communications({ customerId }: { customerId?: number }) 
                 new Date(message.scheduled_at).toLocaleString(),
                 t("ops." + message.purpose),
                 <>{t("ops." + (message.status === "scheduled" && new Date(message.scheduled_at).getTime() <= Date.now() ? "queued" : message.status))}{message.error_message && <p>{message.error_message}</p>}</>,
-                <U.Stack inline>
-                  <U.Button secondary onClick={() => setDetail(message)}>{t("ops.details")}</U.Button>
-                  {can("communications.send") && ["scheduled", "blocked", "retry_wait"].includes(message.status) && <U.Button secondary onClick={() => setAction({ row: message, action: "cancel" })}>{t("ops.cancel")}</U.Button>}
-                  {can("communications.send") && (["blocked", "retry_wait"].includes(message.status) || (message.status === "failed" && !message.provider_id)) && <U.Button secondary onClick={() => setAction({ row: message, action: "retry" })}>{t("ops.retry")}</U.Button>}
-                  {can("communications.manage") && message.status === "uncertain" && <U.Button secondary onClick={() => setAction({ row: message, action: "resolve" })}>{t("ops.resolve")}</U.Button>}
-                </U.Stack>,
+                actionsFor(message),
               ])}
             />
             <Pager page={page} last={q.data?.last_page} setPage={setPage} />
@@ -75,13 +128,7 @@ export default function Communications({ customerId }: { customerId?: number }) 
             />
           </>
         )}
-        {composing && can("communications.send") && <MessageWizard ids={bulkIds.length ? bulkIds : initialRecipientIds.length ? initialRecipientIds : customer ? [Number(customer)] : []} recipientCount={bulkIds.length ? bulkIds.length : initialRecipientIds.length ? initialRecipientCount || initialRecipientIds.length : customer ? 1 : 0} templates={(templates.data?.data ?? []).filter((row) => row.channel === "email")} onClose={() => setComposing(false)} onSaved={q.reload} />}
-        {template !== undefined && <TemplateEditor row={template} onClose={() => setTemplate(undefined)} onSaved={templates.reload} />}
-        {detail && <MessageDetails id={detail.id} onClose={() => setDetail(undefined)} />}
-        {action && <Edit title={t("ops." + action.action)} values={{}} fields={[{ key: "reason", label: t("ops.reason"), type: "textarea", required: true }]} onClose={() => setAction(undefined)} submit={async (values) => {
-          await request("/communications/messages/" + action.row.id + "/" + action.action, json("POST", { reason: values.reason, version: action.row.version }));
-          await q.reload();
-        }}>{action.action === "resolve" && <p>{t("ops.resolveHelp")}</p>}</Edit>}
+        {dialogs}
       </U.Stack>
     </U.Panel>
   );
