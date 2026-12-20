@@ -15,7 +15,11 @@ import {
 } from "./shared";
 import type { Followup, Page, Reminder, Template } from "./types";
 
-export default function Reminders({ customerId }: { customerId?: number }) {
+export default function Reminders({ customerId, customerWhatsAppHref }: {
+  customerId?: number;
+  /** Explicit null disables WhatsApp instead of using the reminder phone. */
+  customerWhatsAppHref?: string | null;
+}) {
   const { ui: U, request, can, t, params } = useOps();
   const [page, setPage] = useState(1);
   const [kind, setKind] = useState(params.get("kind") ?? "");
@@ -102,6 +106,7 @@ export default function Reminders({ customerId }: { customerId?: number }) {
               <CustomerActions
                 id={row.customer.id}
                 phone={row.customer.phone}
+                whatsappHref={customerWhatsAppHref === undefined ? undefined : row.customer.id === customerId ? customerWhatsAppHref : null}
                 reminderId={row.status === "open" ? row.id : undefined}
               />
             ) : (

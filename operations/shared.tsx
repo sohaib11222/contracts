@@ -329,14 +329,17 @@ export function CustomerChoice({
 export function CustomerActions({
   id,
   phone,
+  whatsappHref,
   reminderId,
 }: {
   id: number;
   phone?: string;
+  /** When provided, use the scoped destination or disable the action. */
+  whatsappHref?: string | null;
   reminderId?: number;
 }) {
   const { ui: U, t, can } = useOps();
-  const whatsapp = phone ? whatsappWebUrl(phone) : null;
+  const whatsapp = whatsappHref === undefined ? (phone ? whatsappWebUrl(phone) : null) : whatsappHref;
   return (
     <U.Stack inline>
       {can("customers.read") && (
@@ -347,7 +350,9 @@ export function CustomerActions({
           {t("ops.email")}
         </U.Link>
       )}
-      {whatsapp && (
+      {whatsapp && whatsappHref !== undefined ? (
+        <a href={whatsapp} target="_blank" rel="noopener noreferrer">{t("ops.whatsapp")}</a>
+      ) : whatsapp ? (
         <a
           href={whatsapp}
           target="vista-express-whatsapp"
@@ -357,7 +362,9 @@ export function CustomerActions({
         >
           {t("ops.whatsapp")}
         </a>
-      )}
+      ) : whatsappHref === null ? (
+        <U.Button type="button" secondary disabled>{t("ops.whatsapp")}</U.Button>
+      ) : null}
       {phone && (
         <a href={"tel:" + phone.replace(/[^+0-9]/g, "")}>{t("ops.call")}</a>
       )}
