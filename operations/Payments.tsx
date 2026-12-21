@@ -21,7 +21,12 @@ function money(row: Balance, amount: number) {
   }).format(amount / 10 ** row.price_decimals);
 }
 
-export default function Payments({ customerId, compact = false }: { customerId?: number; compact?: boolean }) {
+type DesktopPayments = {
+  balances: string; movements: string; scope: string; payment: string; reversal: string;
+  listScope: string; customerScope: string; orderScope: string;
+};
+
+export default function Payments({ customerId, compact = false, desktop }: { customerId?: number; compact?: boolean; desktop?: DesktopPayments }) {
   const { ui: U, t, can, params } = useOps();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -39,24 +44,18 @@ export default function Payments({ customerId, compact = false }: { customerId?:
         order_id: params.get("order") ?? "",
       }),
   );
-  return (
-    <U.Panel
-      title={t("ops.payments")}
-      actions={
-        can("payments.write") && (
-          <U.Button onClick={() => setCreate(true)}>
-            {t("ops.addBalance")}
-          </U.Button>
-        )
-      }
-    >
-      <U.Stack>
-        <Output module="payments" customerId={customerId} compact={compact} />
-        <U.Alert>{t("ops.paymentHelp")}</U.Alert>
+  const orderFilter = params.get("order");
+  const scopedCustomer = /^[1-9]\d*$/.test(cid) && Number.isSafeInteger(Number(cid)) ? Number(cid) : undefined;
+  const output = <Output module="payments" customerId={desktop ? scopedCustomer : customerId} compact={desktop ? false : compact} />;
+  const add = can("payments.write") && <U.Button onClick={() => setCreate(true)}>{t("ops.addBalance")}</U.Button>;
+  const list = <U.Stack>
+        {!desktop && output}
+        {desktop ? <p className="crm-payment-help">{t("ops.paymentHelp")}</p> : <U.Alert>{t("ops.paymentHelp")}</U.Alert>}
         <U.Field
           key="search"
           label={t("ops.search")}
           value={search}
+          max={desktop ? 120 : undefined}
           onChange={(v) => {
             setSearch(v);
             setPage(1);
@@ -101,18 +100,31 @@ export default function Payments({ customerId, compact = false }: { customerId?:
             order={params.get("order") ?? ""}
             onClose={() => setCreate(false)}
             onSaved={q.reload}
+            desktop={Boolean(desktop)}
           />
         )}
         {detail && (
           <BalanceDetails
+            key={detail}
             id={detail}
             onClose={() => setDetail(undefined)}
             onSaved={q.reload}
+            desktop={desktop}
           />
         )}
-      </U.Stack>
-    </U.Panel>
-  );
+      </U.Stack>;
+  return <U.Panel title={t("ops.payments")} actions={desktop ? <>{add}{output}</> : add}>
+    {desktop ? <>
+      <section className="crm-payment-panel" aria-labelledby="payments-balances-list">
+        <h2 className="crm-home-band" id="payments-balances-list">{desktop.balances}</h2>
+        <div className="crm-payment-panel-body">{list}</div>
+      </section>
+      <section className="crm-payment-panel crm-payment-scope">
+        <h2 className="crm-home-band">{desktop.scope}</h2>
+        <p>{orderFilter ? desktop.orderScope : cid ? desktop.customerScope : desktop.listScope}</p>
+      </section>
+    </> : list}
+  </U.Panel>;
 }
 
 function BalanceEditor({
@@ -121,12 +133,14 @@ function BalanceEditor({
   order = "",
   onClose,
   onSaved,
+  desktop = false,
 }: {
   row?: Balance;
   customer: string;
   order?: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  desktop?: boolean;
 }) {
   const { t, request, timezone, can } = useOps();
   const [cid, setCid] = useState(customer);
@@ -138,10 +152,43 @@ function BalanceEditor({
       ? "/orders?customer_id=" + cid + "&page=" + orderPage
       : null,
   );
+  const customerPicker = (
+          <CustomerChoice
+            value={cid}
+            onChange={(v) => {
+              setCid(v);
+              setOrderId("");
+            }}
+          />
+  );
+  const orderPicker = <>
+          <Choice
+            label={t("ops.order")}
+            value={orderId}
+            onChange={setOrderId}
+            choices={[
+              { value: "", label: t("ops.manualInvoice") },
+              ...(orders.data?.data ?? [])
+                .filter((x) => ["confirmed", "fulfilled"].includes(x.status))
+                .map((x) => ({ value: String(x.id), label: x.number })),
+            ]}
+          />
+          <State {...orders} />
+          <Pager
+            page={orderPage}
+            last={orders.data?.last_page}
+            setPage={setOrderPage}
+          />
+  </>;
+  const linkage = !row && (desktop ? <div className="crm-payment-linkage">
+    <div>{customerPicker}</div>
+    <div>{orderPicker}</div>
+  </div> : <>{customerPicker}{orderPicker}</>);
   return (
     <Edit
       title={t(row ? "ops.editBalance" : "ops.addBalance")}
       values={initial(row ?? { due_on: today(timezone) })}
+      beforeFields={desktop ? linkage : undefined}
       fields={[
         { key: "reference", label: t("ops.invoiceReference"), required: true },
         ...(!row && !orderId
@@ -183,34 +230,7 @@ function BalanceEditor({
         await onSaved();
       }}
     >
-      {!row && (
-        <>
-          <CustomerChoice
-            value={cid}
-            onChange={(v) => {
-              setCid(v);
-              setOrderId("");
-            }}
-          />
-          <Choice
-            label={t("ops.order")}
-            value={orderId}
-            onChange={setOrderId}
-            choices={[
-              { value: "", label: t("ops.manualInvoice") },
-              ...(orders.data?.data ?? [])
-                .filter((x) => ["confirmed", "fulfilled"].includes(x.status))
-                .map((x) => ({ value: String(x.id), label: x.number })),
-            ]}
-          />
-          <State {...orders} />
-          <Pager
-            page={orderPage}
-            last={orders.data?.last_page}
-            setPage={setOrderPage}
-          />
-        </>
-      )}
+      {!desktop && linkage}
       <p>{t("ops.balanceHelp")}</p>
     </Edit>
   );
@@ -220,10 +240,12 @@ function BalanceDetails({
   id,
   onClose,
   onSaved,
+  desktop,
 }: {
   id: number;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  desktop?: DesktopPayments;
 }) {
   const { ui: U, t, can, request, timezone } = useOps();
   const q = useLoad<{ data: Balance }>("/receivables/" + id);
@@ -237,11 +259,19 @@ function BalanceDetails({
     await onSaved();
   };
   return (
-    <U.Dialog title={t("ops.balance")} onClose={onClose}>
+    <U.Dialog title={desktop && row ? t("ops.balance") + " · " + row.reference : t("ops.balance")} onClose={onClose}>
       <State {...q} />
       {row && (
         <U.Stack>
           <div className="ops-print-sheet">
+            {desktop ? <dl className="crm-payment-balance-meta">
+              <div><dt>{t("ops.customer")}</dt><dd>{row.customer?.first_name} {row.customer?.last_name}</dd></div>
+              <div><dt>{t("ops.deadline")}</dt><dd>{row.due_on}</dd></div>
+              <div><dt>{t("ops.status")}</dt><dd>{t("ops." + row.effective_status)}</dd></div>
+              <div><dt>{t("ops.total")}</dt><dd>{money(row, row.amount_minor)}</dd></div>
+              <div><dt>{t("ops.paid")}</dt><dd>{money(row, row.paid_minor)}</dd></div>
+              <div><dt>{t("ops.balance")}</dt><dd>{money(row, row.balance_minor)}</dd></div>
+            </dl> : <>
             <h2>{row.reference}</h2>
             <p>
               {row.customer?.first_name} {row.customer?.last_name} ·{" "}
@@ -252,12 +282,14 @@ function BalanceDetails({
               : {money(row, row.paid_minor)} · {t("ops.balance")}:{" "}
               {money(row, row.balance_minor)}
             </p>
+            </>}
             {row.refund_due_minor > 0 && (
               <U.Alert>
                 {t("ops.refund_due")}: {money(row, row.refund_due_minor)}
               </U.Alert>
             )}
             <p>{row.notes}</p>
+            {desktop && <h2 className="crm-home-band">{desktop.movements}</h2>}
             <U.Table
               headers={[
                 t("ops.date"),
@@ -270,7 +302,7 @@ function BalanceDetails({
               ]}
               rows={row.entries.map((e) => [
                 e.paid_on,
-                t("ops." + e.kind),
+                desktop && e.kind === "payment" ? desktop.payment : desktop && e.kind === "reversal" ? desktop.reversal : t("ops." + e.kind),
                 money(row, e.amount_minor),
                 t("ops." + e.method),
                 [e.reference, e.reason].filter(Boolean).join(" · "),

@@ -187,6 +187,7 @@ export function Edit({
   submit,
   onClose,
   children,
+  beforeFields,
   onValues,
 }: {
   title: string;
@@ -195,6 +196,7 @@ export function Edit({
   submit: (v: Values) => Promise<void>;
   onClose: () => void;
   children?: ReactNode;
+  beforeFields?: ReactNode;
   onValues?: (v: Values) => void;
 }) {
   const { ui: U, t } = useOps();
@@ -221,6 +223,7 @@ export function Edit({
         }}
       >
         <U.Stack>
+          {beforeFields}
           {fields.map((f) => (
             <U.Field
               key={f.key}
