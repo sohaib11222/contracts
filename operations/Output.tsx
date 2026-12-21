@@ -60,6 +60,26 @@ export default function Output({
       setBusy(false);
     }
   };
+  if (U.CsvExport) return (
+    <U.CsvExport
+      title={t("ops.export")}
+      description={t("ops.outputHelp")}
+      caption={compact ? t("customers.exportCsv") : t("ops.export")}
+      cancelLabel={t("common.cancel")}
+      busyLabel={t("common.loading")}
+      fromLabel={t("ops.from")}
+      toLabel={t("ops.to")}
+      from={from}
+      to={to}
+      onFrom={(value) => { setFrom(value); setError(""); }}
+      onTo={(value) => { setTo(value); setError(""); }}
+      busy={busy}
+      error={error}
+      open={open}
+      onOpenChange={(value) => { if (!busy) { setOpen(value); setError(""); } }}
+      onSubmit={() => { if (!busy) void run(); }}
+    />
+  );
   return (
     <>
       <U.Button secondary disabled={busy} onClick={() => { setError(""); setOpen(true); }}>

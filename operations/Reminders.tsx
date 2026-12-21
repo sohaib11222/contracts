@@ -37,8 +37,9 @@ export type FollowupHistoryProps = {
   templates: readonly Template[];
 };
 
-export default function Reminders({ customerId, customerWhatsAppHref, HistoryLayout }: {
+export default function Reminders({ customerId, fixedCustomerLabel, customerWhatsAppHref, HistoryLayout }: {
   customerId?: number;
+  fixedCustomerLabel?: string;
   /** Explicit null disables WhatsApp instead of using the reminder phone. */
   customerWhatsAppHref?: string | null;
   HistoryLayout?: ComponentType<ReminderHistoryProps>;
@@ -116,6 +117,7 @@ export default function Reminders({ customerId, customerWhatsAppHref, HistoryLay
             desktop={!!HistoryLayout}
             row={edit}
             customer={cid}
+            fixedCustomerLabel={fixedCustomerLabel}
             onClose={() => setEdit(undefined)}
             onSaved={q.reload}
           />
@@ -239,6 +241,7 @@ export default function Reminders({ customerId, customerWhatsAppHref, HistoryLay
 function ReminderEditor({
   row,
   customer,
+  fixedCustomerLabel,
   onClose,
   onSaved,
   desktop,
@@ -246,10 +249,11 @@ function ReminderEditor({
   row: Reminder | null;
   desktop?: boolean;
   customer: string;
+  fixedCustomerLabel?: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const { request, t, can, params, timezone } = useOps();
+  const { ui: U, request, t, can, params, timezone } = useOps();
   const [cid, setCid] = useState(
     row?.customer_id ? String(row.customer_id) : customer,
   );
@@ -337,14 +341,14 @@ function ReminderEditor({
       {desktop && <span hidden data-reminder-editor="reminder" />}
       {!row && (
         <>
-          <CustomerChoice
+          {fixedCustomerLabel !== undefined ? <U.Field label={t("ops.customer")} value={fixedCustomerLabel} onChange={() => {}} disabled /> : <CustomerChoice
             value={cid}
             onChange={(v) => {
               setCid(v);
               setCareId("");
               setOrderId("");
             }}
-          />
+          />}
           <Choice
             label={t("ops.type")}
             value={kind}

@@ -46,6 +46,24 @@ export type UI = {
     children: ReactNode;
     onClose: () => void;
   }>;
+  CsvExport?: ComponentType<{
+    title: string;
+    description?: string;
+    caption: string;
+    cancelLabel: string;
+    busyLabel: string;
+    fromLabel: string;
+    toLabel: string;
+    from: string;
+    to: string;
+    onFrom: (value: string) => void;
+    onTo: (value: string) => void;
+    busy: boolean;
+    error?: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSubmit: () => void;
+  }>;
   Alert: ComponentType<{ children: ReactNode; error?: boolean }>;
   Link: ComponentType<{ to: string; children: ReactNode }>;
 };

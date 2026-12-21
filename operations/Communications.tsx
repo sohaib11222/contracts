@@ -4,6 +4,14 @@ import { useOps, useLoad, State, Pager, Edit, Choice, CustomerChoice, options, i
 import type { Message, Page, Template } from "./types";
 
 export type CommunicationHistoryProps = {
+  customerScoped?: boolean;
+  templateShelf?: {
+    state: { data?: { data: Template[] }; busy: boolean; error: string };
+    refresh: () => void;
+    back: () => void;
+    add?: () => void;
+    edit?: (row: Template) => void;
+  };
   filters: ReactNode;
   notices?: ReactNode;
   state: { data?: Page<Message>; busy: boolean; error: string };
@@ -32,15 +40,16 @@ export default function Communications({ customerId, HistoryLayout }: { customer
   const [action, setAction] = useState<{ row: Message; action: "cancel" | "retry" | "resolve" }>();
   const bulkIds = [...new Set((params.get("customers") ?? "").split(",").filter((value) => /^\d+$/.test(value)).map(Number))];
   const q = useLoad<Page<Message>>(
-    "/communications/messages?" + new URLSearchParams({ customer_id: customer, channel: "email", purpose, status, date_from: dateFrom, date_to: dateTo, page: String(page) }),
+    "/communications/messages?" + new URLSearchParams({ customer_id: customerId ? String(customerId) : customer, channel: "email", purpose, status, date_from: dateFrom, date_to: dateTo, page: String(page) }),
     15000,
   );
   const templates = useLoad<{ data: Template[] }>("/communications/templates");
   const [tab, setTab] = useState<"history" | "templates">("history");
 
+  const recipientIds = customerId ? [customerId] : bulkIds.length ? bulkIds : initialRecipientIds.length ? initialRecipientIds : customer ? [Number(customer)] : [];
   const dialogs = <>
-        {composing && can("communications.send") && <MessageWizard ids={bulkIds.length ? bulkIds : initialRecipientIds.length ? initialRecipientIds : customer ? [Number(customer)] : []} recipientCount={bulkIds.length ? bulkIds.length : initialRecipientIds.length ? initialRecipientCount || initialRecipientIds.length : customer ? 1 : 0} templates={(templates.data?.data ?? []).filter((row) => row.channel === "email")} onClose={() => setComposing(false)} onSaved={q.reload} />}
-        {template !== undefined && <TemplateEditor row={template} onClose={() => setTemplate(undefined)} onSaved={templates.reload} />}
+        {composing && can("communications.send") && <MessageWizard key={customerId ? "customer-" + customerId : "standalone"} ids={recipientIds} recipientCount={!customerId && !bulkIds.length && initialRecipientIds.length ? initialRecipientCount || initialRecipientIds.length : recipientIds.length} fixedCustomer={Boolean(customerId)} desktop={Boolean(HistoryLayout)} templates={(templates.data?.data ?? []).filter((row) => row.channel === "email")} onClose={() => setComposing(false)} onSaved={q.reload} />}
+        {template !== undefined && can("communications.manage") && <TemplateEditor row={template} desktop={Boolean(HistoryLayout)} onClose={() => setTemplate(undefined)} onSaved={templates.reload} />}
         {detail && <MessageDetails id={detail.id} onClose={() => setDetail(undefined)} />}
         {action && <Edit title={t("ops." + action.action)} values={{}} fields={[{ key: "reason", label: t("ops.reason"), type: "textarea", required: true }]} onClose={() => setAction(undefined)} submit={async (values) => {
           await request("/communications/messages/" + action.row.id + "/" + action.action, json("POST", { reason: values.reason, version: action.row.version }));
@@ -55,10 +64,14 @@ export default function Communications({ customerId, HistoryLayout }: { customer
                   {can("communications.manage") && message.status === "uncertain" && <U.Button secondary onClick={() => setAction({ row: message, action: "resolve" })}>{t("ops.resolve")}</U.Button>}
                 </U.Stack>
   );
-  if (HistoryLayout && tab === "history") {
+  if (HistoryLayout) {
     const setFilter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); };
     const date = dateFrom === dateTo ? dateFrom : "";
-    return <><HistoryLayout filters={<>
+    return <><HistoryLayout customerScoped={Boolean(customerId)} templateShelf={tab === "templates" ? {
+      state: templates, refresh: () => void templates.reload(), back: () => setTab("history"),
+      add: can("communications.manage") ? () => setTemplate(null) : undefined,
+      edit: can("communications.manage") ? setTemplate : undefined,
+    } : undefined} filters={<>
       {!customerId && <div className="crm-communications-customer"><CustomerChoice value={customer} onChange={setFilter(setCustomer)} /></div>}
       <div className="crm-communications-channel"><span>{t("ops.channel")}</span><strong>{t("ops.email")}</strong></div>
       <Choice label={t("ops.status")} value={status} onChange={setFilter(setStatus)}
@@ -134,11 +147,12 @@ export default function Communications({ customerId, HistoryLayout }: { customer
   );
 }
 
-function TemplateEditor({ row, onClose, onSaved }: { row: Template | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function TemplateEditor({ row, desktop, onClose, onSaved }: { row: Template | null; desktop: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const { t, request } = useOps();
   return (
     <Edit
-      title={t("ops.template")}
+      title={t(!row && desktop ? "ops.addTemplate" : "ops.template")}
+      beforeFields={desktop ? <div className="crm-template-editor-intro"><span>{t("ops.channel")}</span><strong>{t("ops.email")}</strong></div> : undefined}
       values={initial(row ?? { purpose: "service", active: true })}
       fields={[
         { key: "name", label: t("ops.name"), required: true },
@@ -161,7 +175,7 @@ function TemplateEditor({ row, onClose, onSaved }: { row: Template | null; onClo
         await onSaved();
       }}
     >
-      <p>{"Use {{first_name}}, {{last_name}}, {{shop_name}}, {{due_date}}, or {{reference}} to personalize email templates."}</p>
+      <p className={desktop ? "crm-template-editor-help" : undefined}>{t("ops.templateHelp")}</p>
     </Edit>
   );
 }

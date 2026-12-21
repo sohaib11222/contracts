@@ -26,7 +26,7 @@ type DesktopPayments = {
   listScope: string; customerScope: string; orderScope: string;
 };
 
-export default function Payments({ customerId, compact = false, desktop }: { customerId?: number; compact?: boolean; desktop?: DesktopPayments }) {
+export default function Payments({ customerId, fixedCustomerLabel, compact = false, desktop }: { customerId?: number; fixedCustomerLabel?: string; compact?: boolean; desktop?: DesktopPayments }) {
   const { ui: U, t, can, params } = useOps();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -97,6 +97,7 @@ export default function Payments({ customerId, compact = false, desktop }: { cus
         {create && (
           <BalanceEditor
             customer={cid}
+            fixedCustomerLabel={fixedCustomerLabel}
             order={params.get("order") ?? ""}
             onClose={() => setCreate(false)}
             onSaved={q.reload}
@@ -130,6 +131,7 @@ export default function Payments({ customerId, compact = false, desktop }: { cus
 function BalanceEditor({
   row,
   customer,
+  fixedCustomerLabel,
   order = "",
   onClose,
   onSaved,
@@ -137,6 +139,7 @@ function BalanceEditor({
 }: {
   row?: Balance;
   customer: string;
+  fixedCustomerLabel?: string;
   order?: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -152,7 +155,8 @@ function BalanceEditor({
       ? "/orders?customer_id=" + cid + "&page=" + orderPage
       : null,
   );
-  const customerPicker = (
+  const { ui: U } = useOps();
+  const customerPicker = fixedCustomerLabel !== undefined ? <U.Field label={t("ops.customer")} value={fixedCustomerLabel} onChange={() => {}} disabled /> : (
           <CustomerChoice
             value={cid}
             onChange={(v) => {

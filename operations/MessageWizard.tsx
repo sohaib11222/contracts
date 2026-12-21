@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   CustomerChoice,
   useOps,
@@ -19,17 +19,24 @@ export default function MessageWizard({
   ids: initialIds,
   recipientCount: initialRecipientCount,
   templates,
+  desktop = false,
+  fixedCustomer = false,
   onClose,
   onSaved,
 }: {
   ids: number[];
   recipientCount?: number;
   templates: Template[];
+  desktop?: boolean;
+  fixedCustomer?: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { ui: U, t, request, params } = useOps();
   const [step, setStep] = useState(0);
+  const [templateId, setTemplateId] = useState("");
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const templatesId = useId();
   const channel = "email";
   const [timing, setTiming] = useState("now"),
     [date, setDate] = useState(""),
@@ -82,6 +89,19 @@ export default function MessageWizard({
     setReview([]);
     setKey(crypto.randomUUID());
     setError("");
+  }
+  const activeTemplates = templates.filter((template) => template.active && template.channel === channel);
+  function applyTemplate(id: string) {
+    const row = activeTemplates.find((item) => String(item.id) === id);
+    if (id && !row) return;
+    edit(() => {
+      setTemplateId(id);
+      if (row) {
+        setSubject(row.subject ?? "");
+        setBody(row.body);
+        setPurpose(row.purpose);
+      }
+    });
   }
   function payload() {
     return {
@@ -164,13 +184,14 @@ export default function MessageWizard({
         if (!busy || done) onClose();
       }}
     >
+      <div className={desktop ? 'crm-message-wizard' : undefined}>
       <U.Stack>
         {done ? (
           <>
             <U.Alert>
               {t(timing === "now" ? "wizard.queued" : "wizard.scheduled")}
             </U.Alert>
-            <U.Button onClick={onClose}>{t("ops.close")}</U.Button>
+            <div className="crm-message-wizard-footer"><U.Button onClick={onClose}>{t("ops.close")}</U.Button></div>
           </>
         ) : (
           <>
@@ -188,11 +209,15 @@ export default function MessageWizard({
                 ))}
               </U.Stack>
             </nav>
-            <h2>{t(titles[step])}</h2>
+            <div className="crm-message-wizard-work" data-templates-expanded={desktop && step === 3 && templatesOpen}>
+            <section className="crm-message-wizard-fields" aria-labelledby={templatesId + "-stage"}>
+            <h2 id={templatesId + "-stage"}>{t(titles[step])}</h2>
             {error && <U.Alert error>{error}</U.Alert>}
             {step === 0 && (
               <>
                 <U.Alert>{t("ops.email")}</U.Alert>
+                {readiness.busy && <U.Alert>{t("ops.loading")}</U.Alert>}
+                {readiness.error && <U.Alert error>{readiness.error}</U.Alert>}
                 {readiness.data && !readiness.data.data.email && (
                     <U.Alert error>
                       {t("wizard.notReady")}
@@ -240,6 +265,7 @@ export default function MessageWizard({
             )}
             {step === 2 && (
               <>
+                {!fixedCustomer && <>
                 <CustomerChoice value={pick} onChange={setPick} />
                 <U.Button
                   secondary
@@ -258,14 +284,15 @@ export default function MessageWizard({
                 >
                   {t("wizard.addRecipient")}
                 </U.Button>
+                </>}
                 <p>
                   {t("ops.selectedCustomers")}: {selectedCount}
                 </p>
                 <U.Table
-                  headers={[t("ops.customer"), t("ops.actions")]}
+                  headers={fixedCustomer ? [t("ops.customer")] : [t("ops.customer"), t("ops.actions")]}
                   rows={ids.slice(0, 100).map((id) => [
                     names[id] ?? "#" + id,
-                    <U.Button
+                    ...(fixedCustomer ? [] : [<U.Button
                       secondary
                       disabled={busy}
                       onClick={() =>
@@ -273,7 +300,7 @@ export default function MessageWizard({
                       }
                     >
                       {t("ops.removeRecipient")}
-                    </U.Button>,
+                    </U.Button>]),
                   ])}
                 />
                 {ids.length > 100 && <p>{countText("ops.recipientListTruncated", ids.length - 100)}</p>}
@@ -285,22 +312,12 @@ export default function MessageWizard({
                   disabled={busy}
                   label={t("wizard.useTemplate")}
                   type="select"
-                  value=""
+                  value={templateId}
                   options={[
                     { value: "", label: t("wizard.writeOwn") },
-                    ...templates
-                      .filter((v) => v.active && v.channel === channel)
-                      .map((v) => ({ value: String(v.id), label: v.name })),
+                    ...activeTemplates.map((value) => ({ value: String(value.id), label: value.name })),
                   ]}
-                  onChange={(v) => {
-                    const row = templates.find((x) => x.id === Number(v));
-                    if (row)
-                      edit(() => {
-                        setSubject(row.subject ?? "");
-                        setBody(row.body);
-                        setPurpose(row.purpose);
-                      });
-                  }}
+                  onChange={applyTemplate}
                 />
                 <U.Field
                   disabled={busy}
@@ -357,25 +374,27 @@ export default function MessageWizard({
                   ])}
                 />
                 {review.length > 100 && <p>{countText("ops.recipientListTruncated", review.length - 100)}</p>}
-                <U.Button
-                  disabled={
-                    busy ||
-                    review.length !== ids.length ||
-                    review.some((r) => !r.eligible)
-                  }
-                  onClick={() => void send()}
-                >
-                  {t(
-                    busy
-                      ? "ops.loading"
-                      : timing === "now"
-                        ? "wizard.send"
-                        : "wizard.schedule",
-                  )}
-                </U.Button>
               </>
             )}
+            </section>
+            {desktop && step === 3 && <aside className="crm-message-wizard-templates" aria-label={t("ops.templates")}>
+              <button type="button" className="crm-message-wizard-command" disabled={busy} aria-expanded={templatesOpen}
+                aria-controls={templatesId} onClick={() => setTemplatesOpen((open) => !open)}>{t("ops.templates")}</button>
+              <div id={templatesId} hidden={!templatesOpen}>
+                {activeTemplates.length === 0 ? <p>{t("ops.noRecords")}</p> : <ul>
+                  {activeTemplates.map((row) => <li key={row.id}>
+                    <button type="button" disabled={busy} aria-pressed={String(row.id) === templateId}
+                      onClick={() => applyTemplate(String(row.id))}>
+                      <strong>{row.name}</strong><span>{row.subject || t("ops.email")}</span>
+                    </button>
+                  </li>)}
+                </ul>}
+              </div>
+            </aside>}
+            </div>
+            <div className="crm-message-wizard-footer">
             <U.Stack inline>
+              <U.Button secondary disabled={busy} onClick={onClose}>{t("ops.cancel")}</U.Button>
               {step > 0 && (
                 <U.Button
                   secondary
@@ -390,10 +409,17 @@ export default function MessageWizard({
                   {t(busy ? "ops.loading" : "wizard.next")}
                 </U.Button>
               )}
+              {step === 4 && <U.Button
+                disabled={busy || review.length !== ids.length || review.some((row) => !row.eligible)}
+                onClick={() => void send()}>
+                {t(busy ? "ops.loading" : timing === "now" ? "wizard.send" : "wizard.schedule")}
+              </U.Button>}
             </U.Stack>
+            </div>
           </>
         )}
       </U.Stack>
+      </div>
     </U.Dialog>
   );
 }
