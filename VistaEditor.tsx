@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- shared publishing context */
-import { createContext, useContext, useEffect, useState, useId, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useId, useRef, type ReactNode, type ComponentType, type ImgHTMLAttributes } from "react";
 import type { Product } from "./commerce";
 import type { VistaField, VistaMetadata } from "./vista";
 import { vistaContactLensIsColored, type VistaValues } from "./vista-form";
@@ -7,7 +7,7 @@ import type { createApi } from "./session";
 
 type Editor = {
   product: Product; values: VistaValues; meta: VistaMetadata; theme: "shop" | "admin";
-  request: ReturnType<typeof createApi>["request"]; imageBase: string;
+  request: ReturnType<typeof createApi>["request"]; imageBase: string; Image?: "img" | ComponentType<ImgHTMLAttributes<HTMLImageElement>>;
   refresh: () => void; t: (key: string) => string;
 };
 const Context = createContext<Editor | null>(null);

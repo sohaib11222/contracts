@@ -1,4 +1,5 @@
 import Output from "./Output";
+import ShopOperators from "./ShopOperators";
 import { useState, type ComponentType, type ReactNode } from "react";
 import type { Employee, Page } from "./types";
 import {
@@ -29,13 +30,19 @@ export type EmployeeHistoryProps = {
   edit?: (employee: Employee) => void;
   renew?: (employee: Employee) => void;
   canEdit: (employee: Employee) => boolean;
+  canReset?: (employee: Employee, type: "pin" | "password") => boolean;
+  resetPin?: (employee: Employee) => void;
+  resetPassword?: (employee: Employee) => void;
 };
 
+export type EmployeeHistoryLayout = ComponentType<EmployeeHistoryProps>;
 export type AuditRow = {
   id: number;
   action: string;
   actor?: { name: string };
   actor_id?: number;
+  actor_name?: string | null;
+  target_operator_name?: string | null;
   subject_type?: string;
   subject_id?: number;
   created_at: string;
@@ -47,9 +54,14 @@ export type ActivityHistoryProps = {
   setPage: (page: number) => void;
   filters: ReactNode;
   output: ReactNode;
+  timezone?: string;
 };
 
-export default function Employees({ HistoryLayout }: { HistoryLayout?: ComponentType<EmployeeHistoryProps> } = {}) {
+export default function Employees({ HistoryLayout }: { HistoryLayout?: EmployeeHistoryLayout } = {}) {
+  return HistoryLayout ? <ShopOperators HistoryLayout={HistoryLayout} /> : <LegacyEmployees />;
+}
+
+function LegacyEmployees({ HistoryLayout }: { HistoryLayout?: EmployeeHistoryLayout } = {}) {
   const { ui: U, t, can, request, actorId, invitationUrl } = useOps();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -164,7 +176,7 @@ invite && (
                     <tbody>{(catalog.data?.permissions ?? []).map((p) => <tr key={p}>
                       <th scope="row">{p}</th><td>{t(defaults.includes(p) ? "ops.allowed" : "ops.denied")}</td>
                       <td><Choice
-                
+
                 label={p}
                 value={p in overrides ? String(overrides[p]) : "default"}
                 onChange={(v) =>
@@ -296,7 +308,7 @@ invite && (
   );
 }
 export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<ActivityHistoryProps> } = {}) {
-  const { ui: U, t } = useOps();
+  const { ui: U, t, timezone } = useOps();
   const [page, setPage] = useState(1);
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
@@ -305,7 +317,7 @@ export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<A
   const query = new URLSearchParams({
     page: String(page),
     action,
-    actor_id: actor,
+    [HistoryLayout ? "actor_name" : "actor_id"]: actor,
     from,
     to,
   });
@@ -314,7 +326,7 @@ export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<A
         <U.Stack inline>
           {[
             ["action", action, setAction],
-            ["actorId", actor, setActor],
+            [HistoryLayout ? "operator.auditOperator" : "actorId", actor, setActor],
             ["from", from, setFrom],
             ["to", to, setTo],
           ].map(([key, value, update]) => (
@@ -331,7 +343,7 @@ export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<A
           ))}
         </U.Stack>
   );
-  if (HistoryLayout) return <HistoryLayout state={q} page={page} setPage={setPage} filters={filters} output={<Output module="audit" />} />;
+  if (HistoryLayout) return <HistoryLayout state={q} page={page} setPage={setPage} filters={filters} timezone={timezone} output={<Output module="audit" />} />;
   return (
     <U.Panel title={t("ops.audit")}>
       <U.Stack>
@@ -347,7 +359,7 @@ export function ActivityLog({ HistoryLayout }: { HistoryLayout?: ComponentType<A
           ]}
           rows={(q.data?.data ?? []).map((r) => [
             new Date(r.created_at).toLocaleString(),
-            r.actor?.name ?? String(r.actor_id ?? ""),
+            r.actor_name ?? r.actor?.name ?? String(r.actor_id ?? ""),
             r.action,
             [r.subject_type, r.subject_id].join(" #"),
           ])}

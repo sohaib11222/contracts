@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentType, type ImgHTMLAttributes } from "react";
 import type { Product } from "../commerce";
 import { decimal, money } from "../commerce";
 import type { Page } from "../customers";
@@ -7,7 +7,7 @@ import { useOps, useLoad, State, Pager, errorText } from "./shared";
 const attributes = ["size", "material", "lens_width", "bridge_width", "temple_length", "base_curve", "diameter", "power"];
 
 /** Variations remain regular sellable SKUs, so stock, orders and images use existing APIs. */
-export default function ProductVariations({ product, imageBase = "/api/v1" }: { product: Product; imageBase?: string }) {
+export default function ProductVariations({ product, imageBase = "/api/v1", Image = "img" }: { product: Product; imageBase?: string; Image?: "img" | ComponentType<ImgHTMLAttributes<HTMLImageElement>> }) {
   const { ui: U, request, can, t } = useOps();
   const [page, setPage] = useState(1);
   const familyId = product.parent_product_id ?? product.id;
@@ -48,7 +48,7 @@ export default function ProductVariations({ product, imageBase = "/api/v1" }: { 
       <State {...base} />
       <U.Table headers={[t("ops.variant.photo"), t("ops.variant.name"), t("ops.variant.attributes"), t("ops.variant.price"), t("ops.variant.stock"), t("ops.actions")]}
         rows={(q.data?.data ?? []).map(p => [
-          p.primary_image_id ? <img src={`${imageBase}/catalog-images/${p.primary_image_id}`} alt={p.color} width={64} height={64} style={{ objectFit: "contain" }} /> : "—",
+          p.primary_image_id ? <Image src={`${imageBase}/catalog-images/${p.primary_image_id}`} alt={p.color} width={64} height={64} style={{ objectFit: "contain" }} /> : "—",
           <span>{p.name}<br />{p.sku} · {p.parent_product_id ? t("ops.variant.variation") : t("ops.variant.base")}</span>,
           [p.color, ...Object.entries(p.variation_attributes ?? {}).map(([k, v]) => `${t("ops.variant." + k)}: ${v}`)].join(" · "),
           money(p),

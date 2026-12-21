@@ -12,6 +12,13 @@ export type CustomerRef = {
   email?: string;
 };
 export type Employee = {
+  first_name?: string | null;
+  last_name?: string | null;
+  username?: string | null;
+  pin_set?: boolean;
+  pin_reset_available?: boolean;
+  email_verified?: boolean;
+  password_reset_available?: boolean;
   invitation_accepted?: boolean;
   id: number;
   user_id: number;
