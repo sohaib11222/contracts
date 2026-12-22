@@ -1,3 +1,13 @@
+export type BillingSyncOverrideField =
+  | "billing_street_address"
+  | "billing_city"
+  | "billing_postal_code"
+  | "billing_country_code"
+  | "billing_municipality_id"
+  | "billing_province_code"
+  | "billing_name"
+  | "billing_fiscal_code";
+
 export interface Customer {
   id: number;
   first_name: string;
@@ -29,6 +39,8 @@ export interface Customer {
   billing_country_code?: string | null;
   billing_municipality_id?: number | null;
   billing_province_code?: string | null;
+  /** Independent billing fields; null or omitted identifies legacy records. */
+  billing_sync_overrides?: BillingSyncOverrideField[] | null;
   birth_municipality?: Municipality | null;
   residence_municipality?: Municipality | null;
   billing_municipality?: Municipality | null;
