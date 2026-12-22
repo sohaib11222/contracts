@@ -31,7 +31,7 @@ export default function Payments({ customerId, fixedCustomerLabel, compact = fal
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<number | undefined>(() =>
-    params.get("id") ? Number(params.get("id")) : undefined,
+    (params.get("id") || params.get("receivable")) ? Number(params.get("id") || params.get("receivable")) : undefined,
   );
   const [create, setCreate] = useState(false);
   const cid = customerId ? String(customerId) : params.get("customer") ?? "";
